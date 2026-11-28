@@ -1,6 +1,6 @@
 import os
 import requests
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
@@ -23,16 +23,37 @@ class PromptRequest(BaseModel):
 
 @app.post("/api/run")
 def run_agent(req: PromptRequest):
-    if req.use_n8n and os.getenv("N8N_WEBHOOK_URL"):
-        res = requests.post(
-            os.getenv("N8N_WEBHOOK_URL"),
-            json={"prompt": req.prompt},
-            timeout=30,
-        )
-        return res.json()
+    if req.use_n8n:
+        webhook_url = os.getenv("N8N_WEBHOOK_URL")
+        if not webhook_url:
+            raise HTTPException(status_code=500, detail="N8N_WEBHOOK_URL is not set in Vercel.")
+        try:
+            res = requests.post(
+                webhook_url,
+                json={"prompt": req.prompt},
+                timeout=30,
+            )
+            if not res.ok:
+                raise HTTPException(
+                    status_code=res.status_code,
+                    detail=f"n8n error ({res.status_code}): {res.text}",
+                )
+            if not res.text.strip():
+                raise HTTPException(
+                    status_code=502,
+                    detail="n8n returned an empty body. Check Webhook 'Respond' mode and Respond to Webhook node.",
+                )
+            return res.json()
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"n8n request failed: {str(e)}")
 
-    response = client.models.generate_content(
-        model="gemini-3.8-flash",
-        contents=req.prompt,
-    )
-    return {"reply": response.text}
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.8-flash",
+            contents=req.prompt,
+        )
+        return {"reply": response.text}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Gemini SDK failed: {str(e)}")
