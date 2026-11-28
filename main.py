@@ -31,7 +31,7 @@ def run_agent(req: PromptRequest):
             res = requests.post(
                 webhook_url,
                 json={"prompt": req.prompt},
-                timeout=30,
+                timeout=180,
             )
             if not res.ok:
                 raise HTTPException(
