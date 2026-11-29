@@ -2,6 +2,7 @@ import os
 import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from google import genai
@@ -20,6 +21,10 @@ client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 class PromptRequest(BaseModel):
     prompt: str
     use_n8n: bool = True
+
+@app.get("/")
+def serve_home():
+    return FileResponse("static/index.html")
 
 @app.post("/api/run")
 def run_agent(req: PromptRequest):

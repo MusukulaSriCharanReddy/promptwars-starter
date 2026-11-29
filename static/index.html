@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PromptWars × InTheLoop — AI Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+    <header class="border-b border-slate-800 bg-slate-900/70 backdrop-blur sticky top-0 z-10">
+        <div class="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+            <div>
+                <span class="text-xs font-semibold uppercase tracking-wider text-amber-400">PromptWars 2026 • Solo
+                    Builder</span>
+                <h1 id="app-title" class="text-xl font-bold text-white">AI Solution Workspace</h1>
+            </div>
+            <label
+                class="flex items-center gap-2 text-sm text-slate-300 cursor-pointer bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
+                <input id="use-n8n" type="checkbox" checked class="accent-amber-400 w-4 h-4" />
+                <span>Use n8n Agent</span>
+            </label>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-8 flex flex-col gap-6">
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+            <label for="prompt-input" class="block text-sm font-medium text-slate-300 mb-2">
+                Input / Problem Context
+            </label>
+            <textarea id="prompt-input" rows="4" placeholder="Describe your task or paste structured input here..."
+                class="w-full rounded-xl bg-slate-950 border border-slate-700 p-3.5 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400 transition"></textarea>
+
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap gap-2">
+                    <button type="button"
+                        onclick="setSample('Analyze this scenario and provide a structured 3-step action plan.')"
+                        class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-700 transition">
+                        Sample 1: Action Plan
+                    </button>
+                    <button type="button"
+                        onclick="setSample('Summarize key risks, edge cases, and recommended mitigations.')"
+                        class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-700 transition">
+                        Sample 2: Risk Audit
+                    </button>
+                </div>
+
+                <button id="run-btn" onclick="runAgent()"
+                    class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold px-6 py-2.5 rounded-xl transition disabled:opacity-50">
+                    Run Agent
+                </button>
+            </div>
+        </section>
+
+        <section id="output-card" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+            <div class="flex items-center justify-between mb-3 pb-3 border-b border-slate-800">
+                <span class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Agent Output</span>
+                <span id="latency-badge" class="text-xs text-slate-400"></span>
+            </div>
+            <div id="output-content" class="prose prose-invert max-w-none text-slate-200 leading-relaxed space-y-3">
+            </div>
+        </section>
+    </main>
+
+    <script>
+        function setSample(text) {
+            document.getElementById('prompt-input').value = text;
+        }
+
+        async function runAgent() {
+            const promptEl = document.getElementById('prompt-input');
+            const useN8n = document.getElementById('use-n8n').checked;
+            const btn = document.getElementById('run-btn');
+            const card = document.getElementById('output-card');
+            const content = document.getElementById('output-content');
+            const latencyBadge = document.getElementById('latency-badge');
+
+            const prompt = promptEl.value.trim();
+            if (!prompt) return;
+
+            btn.disabled = true;
+            btn.textContent = 'Running...';
+            card.classList.remove('hidden');
+            content.innerHTML = '<p class="text-slate-400 animate-pulse">Generating response via ' + (useN8n ? 'n8n workflow' : 'Gemini Flash SDK') + '...</p>';
+            latencyBadge.textContent = '';
+
+            const start = performance.now();
+            try {
+                const res = await fetch('/api/run', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ prompt, use_n8n: useN8n })
+                });
+                const data = await res.json();
+                const elapsed = ((performance.now() - start) / 1000).toFixed(2);
+
+                if (!res.ok) {
+                    content.innerHTML = `<p class="text-rose-400 font-medium">Error ${res.status}: ${data.detail || 'Request failed'}</p>`;
+                } else {
+                    latencyBadge.textContent = `${elapsed}s • ${useN8n ? 'n8n' : 'Direct SDK'}`;
+                    content.innerHTML = marked.parse(data.reply || JSON.stringify(data, null, 2));
+                }
+            } catch (err) {
+                content.innerHTML = `<p class="text-rose-400">Network error: ${err.message}</p>`;
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Run Agent';
+            }
+        }
+    </script>
+</body>
+
+</html>
